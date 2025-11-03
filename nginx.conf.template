@@ -48,5 +48,54 @@ http {
             # Don't buffer - pass response immediately
             proxy_buffering off;
         }
+   }
+}
+events {
+    worker_connections 1024;
+}
+
+http {
+    # Custom log format
+    log_format custom_format '$remote_addr - $remote_user '
+                             '[$time_local] '
+                             'pool=$upstream_http_x_app_pool '
+                             'release=$upstream_http_x_release_id '
+                             'upstream_status=$upstream_status '
+                             'upstream=$upstream_addr '
+                             'request_time=$request_time '
+                             'upstream_response_time=$upstream_response_time '
+                             '"$request" $status $body_bytes_sent';
+
+    access_log /var/log/nginx/access.log custom_format;
+    error_log /var/log/nginx/error.log;
+
+    upstream backend {
+        # Blue server - primary
+        server app_blue:${PORT} max_fails=1 fail_timeout=5s;
+
+        # Green server - backup
+        server app_green:${PORT} backup;
+    }
+
+    server {
+        listen 80;
+        server_name localhost;
+
+        location / {
+            proxy_pass http://backend;
+            proxy_http_version 1.1;
+            proxy_pass_request_headers on;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+
+            proxy_buffering off;
+        }
     }
 }
+log_format main '$upstream_http_x_app_pool $upstream_http_x_release_id '
+                '$status $request_time $upstream_response_time $upstream_addr';
+
+access_log /var/log/nginx/access.log main;
